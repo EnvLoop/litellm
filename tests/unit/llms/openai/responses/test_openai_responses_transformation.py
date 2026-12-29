@@ -5052,3 +5052,60 @@ def test_compact_request_keeps_stream_under_drop_params(config: OpenAIResponsesA
     )
 
     assert {key: data[key] for key in data if key != "input"} == {"model": "gpt-5.4-mini", "stream": True}
+
+
+@pytest.mark.parametrize(
+    ("model", "custom_llm_provider", "expected_native_streaming"),
+    (
+        pytest.param("unmapped-custom-model-v1", "openai", True, id="unmapped-openai"),
+        pytest.param("unmapped-custom-model-v1", None, True, id="unmapped-no-provider"),
+        pytest.param("o1-pro", "openai", False, id="explicit-false-o1-pro"),
+        pytest.param("gpt-5-pro", "openai", False, id="explicit-false-gpt-5-pro"),
+        pytest.param("gpt-4o", "openai", True, id="mapped-default-true"),
+    ),
+)
+def test_supports_native_streaming_defaults_true_for_unmapped_models(
+    model: str, custom_llm_provider: str | None, expected_native_streaming: bool
+) -> None:
+    assert (
+        litellm.utils.supports_native_streaming(model=model, custom_llm_provider=custom_llm_provider)
+        is expected_native_streaming
+    )
+
+
+@pytest.mark.parametrize(
+    ("model", "stream", "expected_fake_stream"),
+    (
+        pytest.param("unmapped-custom-model-v1", True, False, id="unmapped-stream-true"),
+        pytest.param("unmapped-custom-model-v1", False, False, id="unmapped-stream-false"),
+        pytest.param("unmapped-custom-model-v1", None, False, id="unmapped-stream-none"),
+        pytest.param("o1-pro", True, True, id="o1-pro-stream-true"),
+        pytest.param("gpt-5-pro", True, True, id="gpt-5-pro-stream-true"),
+        pytest.param("o1-pro", False, False, id="o1-pro-stream-false"),
+    ),
+)
+def test_openai_responses_should_fake_stream_only_when_native_streaming_is_explicitly_false(
+    model: str, stream: bool | None, expected_fake_stream: bool
+) -> None:
+    config: Final = OpenAIResponsesAPIConfig()
+    assert (
+        config.should_fake_stream(model=model, stream=stream, custom_llm_provider="openai")
+        is expected_fake_stream
+    )
+
+
+def test_openai_responses_should_fake_stream_respects_registered_model_override(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(
+        litellm.model_cost,
+        "custom-non-streaming-responses-model",
+        {"litellm_provider": "openai", "mode": "responses", "supports_native_streaming": False},
+    )
+    config: Final = OpenAIResponsesAPIConfig()
+    assert (
+        config.should_fake_stream(
+            model="custom-non-streaming-responses-model", stream=True, custom_llm_provider="openai"
+        )
+        is True
+    )
