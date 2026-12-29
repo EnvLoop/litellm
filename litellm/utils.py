@@ -3304,10 +3304,8 @@ def supports_native_streaming(model: str, custom_llm_provider: str | None) -> bo
     custom_llm_provider (str): The provider to be checked.
 
     Returns:
-    bool: True if the model supports native streaming, False otherwise.
-
-    Raises:
-    Exception: If the given model is not found in model_prices_and_context_window.json.
+    bool: True if the model supports native streaming, False if explicitly disabled.
+        Defaults to True when the model is unmapped or the flag is unset.
     """
     from litellm.litellm_core_utils.get_llm_provider_logic import resolve_model_and_provider_for_metadata
 
@@ -3315,12 +3313,7 @@ def supports_native_streaming(model: str, custom_llm_provider: str | None) -> bo
         resolved_model, resolved_provider = resolve_model_and_provider_for_metadata(
             model=model, custom_llm_provider=custom_llm_provider
         )
-
         model_info: Final = get_model_info_helper(model=resolved_model, custom_llm_provider=resolved_provider)
-        supports_native_streaming = model_info.get("supports_native_streaming", True)
-        if supports_native_streaming is None:
-            supports_native_streaming = True
-        return supports_native_streaming
     except Exception as e:
         verbose_logger.debug(
             "Model not found or error in checking supports_native_streaming support. You passed model=%s, custom_llm_provider=%s. Error: %s",
@@ -3328,7 +3321,10 @@ def supports_native_streaming(model: str, custom_llm_provider: str | None) -> bo
             custom_llm_provider,
             e,
         )
-        return False
+        return True
+    else:
+        supports_native_streaming_value: Final = model_info.get("supports_native_streaming", True)
+        return True if supports_native_streaming_value is None else supports_native_streaming_value
 
 
 def supports_response_schema(model: str, custom_llm_provider: str | None = None) -> bool:
